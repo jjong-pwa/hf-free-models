@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>무료 AI 모델 탐색기</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🤗</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>무료 AI 모델 탐색기</h1>
+    <p class="sub">Hugging Face의 신규·인기 무료 모델을 매일 모아 검색하고 바로 다운로드합니다.</p>
+  </div>
+  <div class="meta" id="meta">데이터 불러오는 중…</div>
+</header>
+
+<section class="controls">
+  <input id="q" type="search" placeholder="모델 이름, 제작자, 태그로 검색 (예: qwen, whisper, korean)" autocomplete="off">
+  <div class="row">
+    <label>작업 <select id="task"><option value="">전체</option><option value="@llm">대화형 LLM (텍스트·멀티모달 전체)</option></select></label>
+    <label>라이선스
+      <select id="lic">
+        <option value="">전체</option>
+        <option value="commercial">상업적 이용 가능</option>
+        <option value="conditional">무료 · 조건부</option>
+        <option value="noncommercial">비상업적만</option>
+        <option value="unknown">표기 없음</option>
+      </select>
+    </label>
+    <label>라이브러리 <select id="lib"><option value="">전체</option></select></label>
+    <label>크기
+      <select id="size">
+        <option value="">전체</option>
+        <option value="0-1">1B 이하</option>
+        <option value="1-8">1B–8B</option>
+        <option value="8-35">8B–35B</option>
+        <option value="35-">35B 초과</option>
+      </select>
+    </label>
+    <label>정렬
+      <select id="sort">
+        <option value="trend">트렌딩</option>
+        <option value="dl">다운로드</option>
+        <option value="likes">좋아요</option>
+        <option value="created">최신 등록</option>
+        <option value="firstSeen">최근 수집</option>
+      </select>
+    </label>
+  </div>
+  <div class="row checks">
+    <label><input type="checkbox" id="ungated" checked> 승인 없이 바로 다운로드</label>
+    <label><input type="checkbox" id="newOnly"> 최근 7일 신규만</label>
+    <label><input type="checkbox" id="ggufOnly"> GGUF(로컬 실행용)만</label>
+    <label><input type="checkbox" id="favOnly"> ★ 즐겨찾기만</label>
+  </div>
+</section>
+
+<nav class="tabs" id="quick">
+  <button data-preset="new" class="chip">🆕 오늘 새로 수집</button>
+  <button data-preset="llm" class="chip">💬 대화형 LLM</button>
+  <button data-preset="image" class="chip">🎨 이미지 생성</button>
+  <button data-preset="speech" class="chip">🎙️ 음성 인식</button>
+  <button data-preset="embed" class="chip">🔎 임베딩</button>
+  <button data-preset="reset" class="chip ghost">초기화</button>
+</nav>
+
+<main>
+  <div class="count" id="count"></div>
+  <div class="grid" id="list"></div>
+  <div class="more"><button id="more" class="btn">더 보기</button></div>
+</main>
+
+<dialog id="detail">
+  <div class="dlg">
+    <button class="close" id="close" aria-label="닫기">✕</button>
+    <div id="detailBody"></div>
+  </div>
+</dialog>
+
+<footer>데이터 출처: Hugging Face 공개 API · 라이선스 분류는 태그 기준 참고용이니 사용 전 모델 카드에서 꼭 확인하세요.</footer>
+<script src="app.js"></script>
+</body>
+</html>

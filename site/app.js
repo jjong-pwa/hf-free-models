@@ -1,0 +1,226 @@
+// 무료 AI 모델 탐색기 — 정적 사이트 (data/models.json을 읽어 검색·필터)
+const HF = "https://huggingface.co";
+const PAGE = 60;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const TASK_KO = {
+  "text-generation": "텍스트 생성", "image-text-to-text": "이미지+텍스트→텍스트", "text-to-image": "텍스트→이미지",
+  "automatic-speech-recognition": "음성 인식", "text-to-speech": "음성 합성", "feature-extraction": "임베딩",
+  "sentence-similarity": "문장 유사도", "text-classification": "텍스트 분류", "token-classification": "토큰 분류",
+  "translation": "번역", "summarization": "요약", "image-classification": "이미지 분류", "object-detection": "객체 탐지",
+  "image-to-image": "이미지→이미지", "image-to-video": "이미지→영상", "text-to-video": "텍스트→영상",
+  "image-segmentation": "이미지 분할", "zero-shot-classification": "제로샷 분류", "fill-mask": "빈칸 채우기",
+  "question-answering": "질의응답", "text-to-audio": "텍스트→오디오", "audio-classification": "오디오 분류",
+  "depth-estimation": "깊이 추정", "image-to-text": "이미지→텍스트", "any-to-any": "멀티모달",
+  "zero-shot-image-classification": "제로샷 이미지 분류", "reinforcement-learning": "강화학습",
+  "video-text-to-text": "영상+텍스트→텍스트", "text-ranking": "재순위(리랭커)", "image-feature-extraction": "이미지 임베딩",
+};
+const LIC_KO = { commercial: "상업적 이용 가능", conditional: "무료·조건부", noncommercial: "비상업적만", unknown: "라이선스 표기 없음" };
+
+const LLM_TASKS = new Set(["text-generation", "image-text-to-text", "any-to-any", "video-text-to-text"]);
+let ALL = [], META = {}, view = [], shown = 0;
+const favs = new Set(JSON.parse(localStorage.getItem("favs") || "[]"));
+const saveFavs = () => localStorage.setItem("favs", JSON.stringify([...favs]));
+
+const fmtNum = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+const fmtParams = (p) => !p ? "" : p >= 1e9 ? (p / 1e9).toFixed(p >= 1e10 ? 0 : 1) + "B" : (p / 1e6).toFixed(0) + "M";
+const fmtBytes = (b) => !b ? "" : b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : (b / 1e3).toFixed(0) + " KB";
+const daysAgo = (d) => d ? (Date.now() - new Date(d + "T00:00:00Z").getTime()) / 864e5 : 1e9;
+
+async function load() {
+  try {
+    const r = await fetch("data/models.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    ALL = j.models; META = j.meta;
+    const t = new Date(META.updated);
+    $("#meta").innerHTML = `마지막 수집: ${esc(t.toLocaleString("ko-KR"))}<br>모델 ${ALL.length.toLocaleString()}개 · 오늘 새로 발견 ${META.newToday}개`;
+  } catch (e) {
+    $("#meta").textContent = "데이터가 없습니다. 먼저 수집기를 실행하세요 (python collector/collect.py).";
+    return;
+  }
+  fillSelect("#task", countBy("task"), (k) => TASK_KO[k] ? `${TASK_KO[k]} (${k})` : k);
+  fillSelect("#lib", countBy("lib"), (k) => k);
+  readHash();
+  apply();
+}
+
+function countBy(key) {
+  const c = {};
+  for (const m of ALL) if (m[key]) c[m[key]] = (c[m[key]] || 0) + 1;
+  return Object.entries(c).sort((a, b) => b[1] - a[1]);
+}
+function fillSelect(sel, entries, label) {
+  const el = $(sel);
+  for (const [k, n] of entries) {
+    const o = document.createElement("option");
+    o.value = k; o.textContent = `${label(k)} · ${n}`;
+    el.appendChild(o);
+  }
+}
+
+const F = () => ({
+  q: $("#q").value.trim().toLowerCase(), task: $("#task").value, lic: $("#lic").value, lib: $("#lib").value,
+  size: $("#size").value, sort: $("#sort").value, ungated: $("#ungated").checked, newOnly: $("#newOnly").checked,
+  gguf: $("#ggufOnly").checked, fav: $("#favOnly").checked,
+});
+
+function apply() {
+  const f = F();
+  const terms = f.q.split(/\s+/).filter(Boolean);
+  const [lo, hi] = f.size ? f.size.split("-").map((x) => (x === "" ? Infinity : Number(x) * 1e9)) : [0, Infinity];
+  view = ALL.filter((m) => {
+    if (f.task === "@llm" ? !LLM_TASKS.has(m.task) : f.task && m.task !== f.task) return false;
+    if (f.lic && m.licClass !== f.lic) return false;
+    if (f.lib && m.lib !== f.lib) return false;
+    if (f.ungated && m.gated) return false;
+    if (f.gguf && !m.gguf) return false;
+    if (f.fav && !favs.has(m.id)) return false;
+    if (f.newOnly && !(daysAgo(m.created) <= 7 || daysAgo(m.firstSeen) <= 1)) return false;
+    if (f.size && !(m.params && m.params > lo && m.params <= hi)) return false;
+    if (terms.length) {
+      const hay = (m.id + " " + m.task + " " + (TASK_KO[m.task] || "") + " " + m.lib + " " + m.license + " " + m.base + " " + m.tags.join(" ") + " " + m.langs.join(" ")).toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) return false;
+    }
+    return true;
+  });
+  const key = f.sort;
+  view.sort((a, b) => (key === "created" || key === "firstSeen") ? (b[key] || "").localeCompare(a[key] || "") || b.trend - a.trend : b[key] - a[key]);
+  shown = 0;
+  $("#list").innerHTML = "";
+  $("#count").textContent = `${view.length.toLocaleString()}개 모델`;
+  more();
+  writeHash();
+}
+
+function more() {
+  const frag = document.createDocumentFragment();
+  for (const m of view.slice(shown, shown + PAGE)) frag.appendChild(card(m));
+  $("#list").appendChild(frag);
+  shown += PAGE;
+  $("#more").style.display = shown < view.length ? "" : "none";
+}
+
+function badges(m) {
+  const b = [];
+  if (daysAgo(m.created) <= 7) b.push(`<span class="b new">NEW</span>`);
+  if (m.task) b.push(`<span class="b">${esc(TASK_KO[m.task] || m.task)}</span>`);
+  if (m.params) b.push(`<span class="b">${fmtParams(m.params)}</span>`);
+  b.push(`<span class="b ${m.licClass}" title="${esc(m.license)}">${esc(LIC_KO[m.licClass])}</span>`);
+  if (m.gated) b.push(`<span class="b gated">승인 필요</span>`);
+  if (m.gguf) b.push(`<span class="b">GGUF</span>`);
+  return b.join("");
+}
+
+function card(m) {
+  const d = document.createElement("div");
+  d.className = "card";
+  const [author, name] = m.id.includes("/") ? m.id.split(/\/(.+)/) : ["", m.id];
+  d.innerHTML = `
+    <div style="display:flex;gap:6px;align-items:start">
+      <div style="min-width:0"><div class="author">${esc(author)}</div><div class="name">${esc(name)}</div></div>
+      <button class="star ${favs.has(m.id) ? "on" : ""}" title="즐겨찾기">★</button>
+    </div>
+    <div class="badges">${badges(m)}</div>
+    <div class="stats"><span>⬇ ${fmtNum(m.dl)}</span><span>♥ ${fmtNum(m.likes)}</span><span>등록 ${esc(m.created)}</span></div>`;
+  d.querySelector(".star").onclick = (e) => {
+    e.stopPropagation();
+    favs.has(m.id) ? favs.delete(m.id) : favs.add(m.id);
+    saveFavs();
+    e.target.classList.toggle("on");
+  };
+  d.onclick = () => openDetail(m);
+  return d;
+}
+
+function cmdRow(text) {
+  return `<div class="cmd"><code>${esc(text)}</code><button class="btn sec" data-copy="${esc(text)}">복사</button></div>`;
+}
+
+async function openDetail(m) {
+  const body = $("#detailBody");
+  body.innerHTML = `
+    <h2>${esc(m.id)}</h2>
+    <div class="badges">${badges(m)}</div>
+    <div class="actions">
+      <a class="btn" href="${HF}/${esc(m.id)}/tree/main" target="_blank" rel="noopener">파일 페이지에서 다운로드</a>
+      <a class="btn sec" href="${HF}/${esc(m.id)}" target="_blank" rel="noopener">모델 카드 보기</a>
+    </div>
+    <dl class="kv">
+      <dt>작업</dt><dd>${esc(TASK_KO[m.task] ? `${TASK_KO[m.task]} (${m.task})` : m.task || "-")}</dd>
+      <dt>라이선스</dt><dd>${esc(m.license || "표기 없음")} — ${esc(LIC_KO[m.licClass])}</dd>
+      <dt>라이브러리</dt><dd>${esc(m.lib || "-")}</dd>
+      <dt>파라미터</dt><dd>${esc(fmtParams(m.params) || "-")}</dd>
+      <dt>기반 모델</dt><dd>${m.base ? `<a href="${HF}/${esc(m.base)}" target="_blank" rel="noopener">${esc(m.base)}</a>` : "-"}</dd>
+      <dt>다운로드 / 좋아요</dt><dd>${m.dl.toLocaleString()} / ${m.likes.toLocaleString()}</dd>
+      <dt>등록 / 수정</dt><dd>${esc(m.created)} / ${esc(m.modified)}</dd>
+      <dt>언어</dt><dd>${esc(m.langs.join(", ") || "-")}</dd>
+      <dt>태그</dt><dd>${esc(m.tags.join(", ") || "-")}</dd>
+    </dl>
+    <h3>명령어로 다운로드</h3>
+    ${cmdRow(`hf download ${m.id} --local-dir ./${m.id.split("/").pop()}`)}
+    ${m.gguf ? cmdRow(`ollama run hf.co/${m.id}`) : ""}
+    <p class="note">hf 명령은 <code>pip install -U huggingface_hub</code> 로 설치합니다.${m.gated ? " 이 모델은 모델 페이지에서 이용 동의 후 <code>hf auth login</code> 이 필요합니다." : ""}</p>
+    <h3>파일 목록</h3>
+    <div id="files" class="note">파일 목록 불러오는 중…</div>`;
+  $("#detail").showModal();
+  try {
+    const r = await fetch(`${HF}/api/models/${m.id}/tree/main?recursive=true`);
+    if (!r.ok) throw new Error(r.status);
+    const files = (await r.json()).filter((f) => f.type === "file").sort((a, b) => (b.lfs?.size || b.size || 0) - (a.lfs?.size || a.size || 0));
+    const total = files.reduce((s, f) => s + (f.lfs?.size || f.size || 0), 0);
+    $("#files").outerHTML = `<p class="note">파일 ${files.length}개 · 전체 ${fmtBytes(total)}</p><table class="files">${files.slice(0, 200).map((f) =>
+      `<tr><td><a href="${HF}/${esc(m.id)}/resolve/main/${esc(f.path.split("/").map(encodeURIComponent).join("/"))}?download=true">${esc(f.path)}</a></td><td class="sz">${fmtBytes(f.lfs?.size || f.size)}</td></tr>`).join("")}</table>`;
+  } catch {
+    $("#files").innerHTML = `파일 목록을 불러오지 못했습니다. <a href="${HF}/${esc(m.id)}/tree/main" target="_blank" rel="noopener">허깅페이스 파일 페이지</a>에서 받으세요.`;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-copy]");
+  if (!t) return;
+  navigator.clipboard.writeText(t.dataset.copy).then(() => { t.textContent = "복사됨"; setTimeout(() => (t.textContent = "복사"), 1200); });
+});
+$("#close").onclick = () => $("#detail").close();
+$("#detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("#detail").close(); });
+$("#more").onclick = more;
+
+let timer;
+$("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 150); });
+for (const id of ["task", "lic", "lib", "size", "sort", "ungated", "newOnly", "ggufOnly", "favOnly"]) $("#" + id).addEventListener("change", apply);
+
+const PRESETS = {
+  new: { sort: "firstSeen", newOnly: true },
+  llm: { task: "@llm", sort: "trend" },
+  image: { task: "text-to-image", sort: "trend" },
+  speech: { task: "automatic-speech-recognition", sort: "dl" },
+  embed: { task: "feature-extraction", sort: "dl" },
+  reset: {},
+};
+$("#quick").addEventListener("click", (e) => {
+  const p = e.target.dataset.preset;
+  if (!p) return;
+  setState({ q: "", task: "", lic: "", lib: "", size: "", sort: "trend", ungated: true, newOnly: false, gguf: false, fav: false, ...PRESETS[p] });
+  apply();
+});
+
+function setState(s) {
+  const set = (id, v) => { const el = $("#" + id); if (el.type === "checkbox") el.checked = !!v; else if ([...(el.options || [])].some((o) => o.value === v) || el.tagName === "INPUT") el.value = v; };
+  set("q", s.q || ""); set("task", s.task || ""); set("lic", s.lic || ""); set("lib", s.lib || ""); set("size", s.size || "");
+  set("sort", s.sort || "trend"); set("ungated", s.ungated); set("newOnly", s.newOnly); set("ggufOnly", s.gguf); set("favOnly", s.fav);
+}
+function writeHash() {
+  const f = F(), p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v && !(k === "sort" && v === "trend") && !(k === "ungated")) p.set(k, v === true ? "1" : v);
+  if (!f.ungated) p.set("gatedOk", "1");
+  history.replaceState(null, "", p.toString() ? "#" + p : location.pathname);
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (![...p.keys()].length) return;
+  setState({ q: p.get("q"), task: p.get("task"), lic: p.get("lic"), lib: p.get("lib"), size: p.get("size"), sort: p.get("sort"),
+    ungated: !p.get("gatedOk"), newOnly: !!p.get("newOnly"), gguf: !!p.get("gguf"), fav: !!p.get("fav") });
+}
+
+load();
