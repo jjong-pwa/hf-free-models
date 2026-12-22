@@ -80,7 +80,7 @@ function apply() {
     if (f.newOnly && !(daysAgo(m.created) <= 7 || daysAgo(m.firstSeen) <= 1)) return false;
     if (f.size && !(m.params && m.params > lo && m.params <= hi)) return false;
     if (terms.length) {
-      const hay = (m.id + " " + m.task + " " + (TASK_KO[m.task] || "") + " " + m.lib + " " + m.license + " " + m.base + " " + m.tags.join(" ") + " " + m.langs.join(" ")).toLowerCase();
+      const hay = (m.id + " " + (m.desc || "") + " " + m.task + " " + (TASK_KO[m.task] || "") + " " + m.lib + " " + m.license + " " + m.base + " " + m.tags.join(" ") + " " + m.langs.join(" ")).toLowerCase();
       if (!terms.every((t) => hay.includes(t))) return false;
     }
     return true;
@@ -113,6 +113,17 @@ function badges(m) {
   return b.join("");
 }
 
+// 수집한 정보로 만드는 한 줄 한국어 소개
+function koSummary(m) {
+  const who = m.author ? `${m.author}의 ` : "";
+  const size = m.params ? `${fmtParams(m.params)} 규모 ` : "";
+  const task = TASK_KO[m.task] || m.task || "AI";
+  const base = m.base ? `${m.base} 기반, ` : "";
+  const lic = { commercial: "상업적 이용 가능", conditional: "무료(조건부)", noncommercial: "비상업적 용도만 가능", unknown: "라이선스 확인 필요" }[m.licClass];
+  const extra = [m.gguf ? "GGUF로 PC 로컬 실행 가능" : "", m.gated ? "다운로드 전 이용 동의 필요" : ""].filter(Boolean).join(", ");
+  return `${who}${size}${task} 모델. ${base}${lic}${extra ? ", " + extra : ""}.`;
+}
+
 function card(m) {
   const d = document.createElement("div");
   d.className = "card";
@@ -123,6 +134,7 @@ function card(m) {
       <button class="star ${favs.has(m.id) ? "on" : ""}" title="즐겨찾기">★</button>
     </div>
     <div class="badges">${badges(m)}</div>
+    <p class="desc">${esc(m.desc || koSummary(m))}</p>
     <div class="stats"><span>⬇ ${fmtNum(m.dl)}</span><span>♥ ${fmtNum(m.likes)}</span><span>등록 ${esc(m.created)}</span></div>`;
   d.querySelector(".star").onclick = (e) => {
     e.stopPropagation();
@@ -143,6 +155,9 @@ async function openDetail(m) {
   body.innerHTML = `
     <h2>${esc(m.id)}</h2>
     <div class="badges">${badges(m)}</div>
+    <p class="ko">${esc(koSummary(m))}</p>
+    ${m.desc ? `<p class="desc full">${esc(m.desc)}</p>
+    <p class="note"><a href="https://translate.google.com/?sl=auto&tl=ko&op=translate&text=${encodeURIComponent(m.desc)}" target="_blank" rel="noopener">한국어로 번역해서 보기</a> · 모델 카드 첫 부분 요약</p>` : `<p class="note">모델 카드에 설명이 없습니다.</p>`}
     <div class="actions">
       <a class="btn" href="${HF}/${esc(m.id)}/tree/main" target="_blank" rel="noopener">파일 페이지에서 다운로드</a>
       <a class="btn sec" href="${HF}/${esc(m.id)}" target="_blank" rel="noopener">모델 카드 보기</a>

@@ -25,6 +25,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from describe import update_descriptions  # noqa: E402
+
 API = os.environ.get("HF_API_URL", "https://huggingface.co/api/models")
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "site" / "data"
@@ -214,6 +217,7 @@ def is_free_and_available(m: dict) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Hugging Face 무료 모델 수집기")
     ap.add_argument("--per-sort", type=int, default=1000, help="정렬 기준별 수집 개수 (기본 1000)")
+    ap.add_argument("--no-desc", action="store_true", help="모델 설명(README 요약) 수집 생략")
     ap.add_argument("--out", type=Path, default=DATA_DIR, help="저장 폴더")
     args = ap.parse_args()
 
@@ -263,6 +267,14 @@ def main() -> int:
             row["firstSeen"] = first_seen[mid]
 
     models.sort(key=lambda r: (r["trend"], r["dl"]), reverse=True)
+
+    if not args.no_desc:
+        try:
+            descs = update_descriptions(models, out_dir / "descriptions.json", token)
+            for r in models:
+                r["desc"] = descs.get(r["id"], "")
+        except Exception as e:  # 설명 수집이 실패해도 목록은 저장
+            print(f"  ! 설명 수집 실패: {e}", file=sys.stderr)
 
     new_today = [r["id"] for r in models if r["firstSeen"] == today]
     meta = {
