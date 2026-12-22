@@ -63,7 +63,7 @@ function fillSelect(sel, entries, label) {
 const F = () => ({
   q: $("#q").value.trim().toLowerCase(), task: $("#task").value, lic: $("#lic").value, lib: $("#lib").value,
   size: $("#size").value, vram: $("#vram").value, sort: $("#sort").value, ungated: $("#ungated").checked, newOnly: $("#newOnly").checked,
-  gguf: $("#ggufOnly").checked, fav: $("#favOnly").checked,
+  gguf: $("#ggufOnly").checked, vllm: $("#vllmOnly").checked, fav: $("#favOnly").checked,
 });
 
 function apply() {
@@ -76,6 +76,7 @@ function apply() {
     if (f.lib && m.lib !== f.lib) return false;
     if (f.ungated && m.gated) return false;
     if (f.gguf && !m.gguf) return false;
+    if (f.vllm && !vllmInfo(m)) return false;
     if (f.fav && !favs.has(m.id)) return false;
     if (f.newOnly && !(daysAgo(m.created) <= 7 || daysAgo(m.firstSeen) <= 1)) return false;
     if (f.vram) { const h = hwInfo(m); if (!h || h.min > Number(f.vram)) return false; }
@@ -112,7 +113,8 @@ function badges(m) {
   const h = hwInfo(m);
   if (h) b.push(`<span class="b hwb" title="최소 GPU 메모리 추정${h.min === h.quant && isLLM(m) ? " (4비트 양자화 기준)" : ""}">💻 GPU ${h.min}GB+</span>`);
   if (m.gated) b.push(`<span class="b gated">승인 필요</span>`);
-  if (m.gguf) b.push(`<span class="b">GGUF</span>`);
+  if (m.gguf) b.push(`<span class="b">GGUF·Ollama</span>`);
+  if (vllmInfo(m)) b.push(`<span class="b vllm">vLLM</span>`);
   return b.join("");
 }
 
@@ -264,6 +266,7 @@ function traits(m) {
   if (has("uncensored", "abliterated", "heretic")) out.push("안전 필터를 없앤 버전(주의)");
   if (has("on-device", "edge", "mobile") || (m.params && m.params < 2e9)) out.push("가벼워서 노트북·휴대폰에서도 실행");
   if (m.gguf) out.push("Ollama·LM Studio로 PC에서 바로 실행");
+  if (vllmInfo(m)) out.push("vLLM으로 API 서버 실행 가능");
   else if (has("mlx", "apple-silicon")) out.push("Mac(Apple Silicon)용");
   if (has("lora", "peft")) out.push("단독 사용 X · 기본 모델에 덧붙이는 추가 파일(LoRA)");
   if (has("quantized", "4-bit", "8-bit", "fp8", "awq", "gptq", "nvfp4", "mxfp4", "int8") && !m.gguf) out.push("용량을 줄인 경량 버전");
@@ -288,6 +291,50 @@ function easyBlock(m) {
       ${u ? `<p class="easy-sub">이런 데 써요</p><ul>${u[2].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${tr.length ? `<p class="easy-sub">특징</p><ul>${tr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     </div>`;
+}
+
+
+// ---- vLLM 지원 여부 ---------------------------------------------------------
+const VLLM_GEN = new Set(["text-generation", "image-text-to-text", "any-to-any", "video-text-to-text", "audio-text-to-text"]);
+const VLLM_POOL = new Set(["feature-extraction", "sentence-similarity", "text-ranking", "text-classification"]);
+function vllmInfo(m) {
+  const t = new Set(m.tags);
+  const official = t.has("vllm") || m.lib === "vllm";
+  const task = guessTask(m);
+  if (m.gguf || t.has("lora") || t.has("peft") || m.lib === "peft" || m.lib === "mlx") return official ? { official, pool: false, task } : null;
+  const libOk = m.lib === "transformers" || m.lib === "vllm" || (m.lib === "sentence-transformers" && VLLM_POOL.has(task));
+  if (!official && !(libOk && (VLLM_GEN.has(task) || VLLM_POOL.has(task)))) return null;
+  return { official, pool: VLLM_POOL.has(task), task, remote: t.has("custom_code") };
+}
+
+function vllmBlock(m) {
+  const v = vllmInfo(m);
+  if (!v) return "";
+  const h = hwInfo(m);
+  const tp = h && h.full > 80 ? Math.min(8, 2 ** Math.ceil(Math.log2(Math.ceil(h.full / 80)))) : 0;
+  const flags = [
+    v.pool ? "--runner pooling" : "",
+    v.remote ? "--trust-remote-code" : "",
+    "--max-model-len 8192",
+    tp ? `--tensor-parallel-size ${tp}` : "",
+  ].filter(Boolean).join(" ");
+  const serve = `vllm serve ${m.id} ${flags}`.trim();
+  const docker = `docker run --gpus all --ipc=host -p 8000:8000 -v ~/.cache/huggingface:/root/.cache/huggingface vllm/vllm-openai:latest --model ${m.id} ${flags}`.trim();
+  const call = v.pool
+    ? `curl http://localhost:8000/v1/embeddings -H "Content-Type: application/json" -d '{"model":"${m.id}","input":"안녕하세요"}'`
+    : `curl http://localhost:8000/v1/chat/completions -H "Content-Type: application/json" -d '{"model":"${m.id}","messages":[{"role":"user","content":"안녕하세요"}]}'`;
+  return `
+    <h3>vLLM으로 서버 실행 ${v.official ? `<span class="b commercial">공식 지원 표기</span>` : `<span class="b">지원 추정</span>`}</h3>
+    <p class="note">1) 설치</p>${cmdRow("pip install -U vllm")}
+    <p class="note">2) 서버 기동 (OpenAI 호환 API, 포트 8000)</p>${cmdRow(serve)}
+    <p class="note">또는 Docker로 기동</p>${cmdRow(docker)}
+    <p class="note">3) 호출 테스트</p>${cmdRow(call)}
+    <p class="note">vLLM은 NVIDIA GPU가 있는 Linux(Windows는 WSL2)에서 실행됩니다.
+      ${tp ? `이 모델은 GPU ${tp}장으로 나눠 실행하도록 넣었어요. GPU 수에 맞게 --tensor-parallel-size 값을 바꾸세요.` : ""}
+      ${h && h.full > 24 && !tp ? `GPU 메모리가 부족하면 같은 모델의 AWQ·GPTQ·FP8 양자화 버전을 검색해 쓰세요.` : ""}
+      ${m.gated ? "승인이 필요한 모델이라 먼저 모델 페이지에서 동의하고 <code>hf auth login</code> 하세요." : ""}
+      --max-model-len 값을 늘리면 더 긴 문맥을 쓸 수 있지만 메모리가 더 필요해요.
+      ${v.official ? "" : "작업 종류·라이브러리로 판단한 추정이라 일부 모델은 지원되지 않을 수 있어요."}</p>`;
 }
 
 // 수집한 정보로 만드는 한 줄 한국어 소개
@@ -355,8 +402,9 @@ async function openDetail(m) {
     ${hwBlock(m)}
     <h3>명령어로 다운로드</h3>
     ${cmdRow(`hf download ${m.id} --local-dir ./${m.id.split("/").pop()}`)}
-    ${m.gguf ? cmdRow(`ollama run hf.co/${m.id}`) : ""}
+    ${m.gguf ? `<p class="note">Ollama로 바로 실행</p>${cmdRow(`ollama run hf.co/${m.id}`)}` : ""}
     <p class="note">hf 명령은 <code>pip install -U huggingface_hub</code> 로 설치합니다.${m.gated ? " 이 모델은 모델 페이지에서 이용 동의 후 <code>hf auth login</code> 이 필요합니다." : ""}</p>
+    ${vllmBlock(m)}
     <h3>파일 목록</h3>
     <div id="files" class="note">파일 목록 불러오는 중…</div>`;
   $("#detail").showModal();
@@ -383,7 +431,7 @@ $("#more").onclick = more;
 
 let timer;
 $("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 150); });
-for (const id of ["task", "lic", "lib", "size", "vram", "sort", "ungated", "newOnly", "ggufOnly", "favOnly"]) $("#" + id).addEventListener("change", apply);
+for (const id of ["task", "lic", "lib", "size", "vram", "sort", "ungated", "newOnly", "ggufOnly", "vllmOnly", "favOnly"]) $("#" + id).addEventListener("change", apply);
 
 const PRESETS = {
   new: { sort: "firstSeen", newOnly: true },
@@ -391,19 +439,21 @@ const PRESETS = {
   image: { task: "text-to-image", sort: "trend" },
   speech: { task: "automatic-speech-recognition", sort: "dl" },
   embed: { task: "feature-extraction", sort: "dl" },
+  vllm: { task: "@llm", vllm: true, sort: "trend" },
+  ollama: { gguf: true, sort: "trend" },
   reset: {},
 };
 $("#quick").addEventListener("click", (e) => {
   const p = e.target.dataset.preset;
   if (!p) return;
-  setState({ q: "", task: "", lic: "", lib: "", size: "", vram: "", sort: "trend", ungated: true, newOnly: false, gguf: false, fav: false, ...PRESETS[p] });
+  setState({ q: "", task: "", lic: "", lib: "", size: "", vram: "", sort: "trend", ungated: true, newOnly: false, gguf: false, vllm: false, fav: false, ...PRESETS[p] });
   apply();
 });
 
 function setState(s) {
   const set = (id, v) => { const el = $("#" + id); if (el.type === "checkbox") el.checked = !!v; else if ([...(el.options || [])].some((o) => o.value === v) || el.tagName === "INPUT") el.value = v; };
   set("q", s.q || ""); set("task", s.task || ""); set("lic", s.lic || ""); set("lib", s.lib || ""); set("size", s.size || ""); set("vram", s.vram || "");
-  set("sort", s.sort || "trend"); set("ungated", s.ungated); set("newOnly", s.newOnly); set("ggufOnly", s.gguf); set("favOnly", s.fav);
+  set("sort", s.sort || "trend"); set("ungated", s.ungated); set("newOnly", s.newOnly); set("ggufOnly", s.gguf); set("vllmOnly", s.vllm); set("favOnly", s.fav);
 }
 function writeHash() {
   const f = F(), p = new URLSearchParams();
@@ -415,7 +465,7 @@ function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (![...p.keys()].length) return;
   setState({ q: p.get("q"), task: p.get("task"), lic: p.get("lic"), lib: p.get("lib"), size: p.get("size"), vram: p.get("vram"), sort: p.get("sort"),
-    ungated: !p.get("gatedOk"), newOnly: !!p.get("newOnly"), gguf: !!p.get("gguf"), fav: !!p.get("fav") });
+    ungated: !p.get("gatedOk"), newOnly: !!p.get("newOnly"), gguf: !!p.get("gguf"), vllm: !!p.get("vllm"), fav: !!p.get("fav") });
 }
 
 load();

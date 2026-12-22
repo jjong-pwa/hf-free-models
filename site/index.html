@@ -65,7 +65,8 @@
   <div class="row checks">
     <label><input type="checkbox" id="ungated" checked> 승인 없이 바로 다운로드</label>
     <label><input type="checkbox" id="newOnly"> 최근 7일 신규만</label>
-    <label><input type="checkbox" id="ggufOnly"> GGUF(로컬 실행용)만</label>
+    <label><input type="checkbox" id="ggufOnly"> Ollama(GGUF)로 실행 가능만</label>
+    <label><input type="checkbox" id="vllmOnly"> vLLM으로 실행 가능만</label>
     <label><input type="checkbox" id="favOnly"> ★ 즐겨찾기만</label>
   </div>
 </section>
@@ -76,6 +77,8 @@
   <button data-preset="image" class="chip">🎨 이미지 생성</button>
   <button data-preset="speech" class="chip">🎙️ 음성 인식</button>
   <button data-preset="embed" class="chip">🔎 임베딩</button>
+  <button data-preset="vllm" class="chip">🚀 vLLM 서버용 LLM</button>
+  <button data-preset="ollama" class="chip">🦙 Ollama로 PC 실행</button>
   <button data-preset="reset" class="chip ghost">초기화</button>
 </nav>
 
