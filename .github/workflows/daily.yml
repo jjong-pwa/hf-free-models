@@ -25,6 +25,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # 항상 최신 main(최신 수집 데이터 포함)으로 배포
 
       - uses: actions/setup-python@v5
         with:
