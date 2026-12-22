@@ -177,6 +177,119 @@ function hwBlock(m) {
     </p>`;
 }
 
+
+// ---- 쉬운 용도 설명 -------------------------------------------------------
+// 작업 종류: [아이콘, 한 줄 소개, 이런 데 써요 목록]
+const USE = {
+  "text-generation": ["💬", "질문에 답하고 글을 써 주는 대화형 AI", ["챗봇·AI 비서 만들기", "글쓰기·요약·번역", "아이디어 정리·질문 답변"]],
+  "image-text-to-text": ["🖼️💬", "사진·문서 이미지를 보고 설명하고 대화하는 AI", ["사진 내용 설명·질문 답변", "문서·영수증·표 이미지 읽기", "일반 챗봇으로도 사용"]],
+  "any-to-any": ["🔀", "글·이미지·음성을 함께 다루는 만능형 AI", ["이미지·음성까지 이해하는 비서", "멀티미디어 질문 답변"]],
+  "video-text-to-text": ["🎬💬", "영상을 보고 내용을 설명하는 AI", ["영상 요약·내용 질문"]],
+  "audio-text-to-text": ["🎧💬", "소리를 듣고 이해해서 답하는 AI", ["음성·소리 내용 질문 답변"]],
+  "text-to-image": ["🎨", "글로 설명하면 그림을 그려 주는 AI", ["일러스트·썸네일·디자인 시안 만들기", "상품·배경 이미지 생성"]],
+  "image-to-image": ["🖌️", "기존 이미지를 고치거나 다른 스타일로 바꾸는 AI", ["사진 편집·보정", "스타일 바꾸기·부분 수정"]],
+  "image-text-to-image": ["🖌️", "이미지와 지시문으로 그림을 고치는 AI", ["말로 지시하는 사진 편집"]],
+  "text-to-video": ["🎬", "글로 설명하면 짧은 영상을 만들어 주는 AI", ["짧은 영상·광고 시안 만들기"]],
+  "image-to-video": ["🎬", "사진 한 장을 움직이는 영상으로 만드는 AI", ["사진을 영상으로 만들기", "SNS용 짧은 클립"]],
+  "image-text-to-video": ["🎬", "사진과 설명으로 영상을 만드는 AI", ["사진 기반 영상 만들기"]],
+  "video-to-video": ["🎞️", "영상을 다른 스타일로 바꾸거나 편집하는 AI", ["영상 스타일 변환·보정"]],
+  "automatic-speech-recognition": ["🎙️", "말소리를 글자로 받아 적는 AI", ["회의·강의 받아쓰기", "영상 자막 만들기"]],
+  "text-to-speech": ["🔊", "글을 자연스러운 목소리로 읽어 주는 AI", ["내레이션·오디오북", "음성 안내 만들기"]],
+  "text-to-audio": ["🎵", "글로 설명하면 음악이나 효과음을 만드는 AI", ["배경음악·효과음 만들기"]],
+  "audio-to-audio": ["🎚️", "소리를 다듬거나 바꾸는 AI", ["잡음 제거·음성 변환"]],
+  "audio-classification": ["👂", "어떤 소리인지 알아맞히는 AI", ["소리 종류 분류"]],
+  "voice-activity-detection": ["👂", "녹음에서 사람 말소리 구간을 찾는 AI", ["음성 녹음 전처리"]],
+  "feature-extraction": ["🔎", "문장의 의미를 숫자로 바꿔 비슷한 글을 찾게 해 주는 AI", ["문서 검색·사내 자료 검색(RAG)", "비슷한 글 추천"]],
+  "sentence-similarity": ["🔎", "두 문장이 얼마나 비슷한지 판단하는 AI", ["의미 기반 검색", "중복 질문 찾기"]],
+  "text-ranking": ["🏅", "검색 결과를 더 정확한 순서로 다시 정렬하는 AI", ["검색 품질 높이기(RAG)"]],
+  "visual-document-retrieval": ["🔎", "문서 이미지에서 원하는 내용을 찾는 AI", ["PDF·스캔 문서 검색"]],
+  "text-classification": ["🏷️", "글을 종류별로 자동 분류하는 AI", ["감정 분석(긍정/부정)", "스팸·유해 글 걸러내기"]],
+  "token-classification": ["🏷️", "글에서 이름·장소 같은 단어를 찾아내는 AI", ["개인정보·고유명사 추출"]],
+  "zero-shot-classification": ["🏷️", "미리 학습 없이 원하는 기준으로 글을 분류하는 AI", ["자유로운 주제 분류"]],
+  "fill-mask": ["🧩", "문장의 빈칸을 채우는 언어 이해용 기본 모델", ["다른 AI를 만들 때 바탕으로 사용"]],
+  "question-answering": ["❓", "주어진 글에서 질문의 답을 찾는 AI", ["문서 기반 질문 답변"]],
+  "summarization": ["📝", "긴 글을 짧게 요약하는 AI", ["기사·보고서 요약"]],
+  "translation": ["🌐", "다른 언어로 번역하는 AI", ["문서·문장 번역"]],
+  "image-classification": ["🏷️", "사진이 무엇인지 알아맞히는 AI", ["사진 자동 분류"]],
+  "zero-shot-image-classification": ["🏷️", "원하는 이름표로 사진을 분류하는 AI", ["자유로운 사진 분류·검색"]],
+  "object-detection": ["📦", "사진·영상 속 물체 위치를 찾아내는 AI", ["CCTV·불량 검사", "사람·차량 인식"]],
+  "zero-shot-object-detection": ["📦", "말로 지정한 물체를 사진에서 찾는 AI", ["원하는 물체 찾기"]],
+  "image-segmentation": ["✂️", "사진에서 물체 영역을 정확히 오려내는 AI", ["배경 제거·누끼 따기"]],
+  "mask-generation": ["✂️", "사진에서 물체 영역을 잘라내는 AI", ["배경 제거·영역 선택"]],
+  "depth-estimation": ["📐", "사진의 거리(깊이)를 추정하는 AI", ["3D 효과·AR"]],
+  "keypoint-detection": ["🧍", "사람 자세·관절 위치를 찾는 AI", ["자세 분석·운동 코칭"]],
+  "image-to-text": ["📝", "사진 내용을 글로 설명하거나 글자를 읽는 AI", ["사진 설명·OCR(글자 인식)"]],
+  "image-feature-extraction": ["🔎", "사진의 특징을 숫자로 바꿔 비슷한 이미지를 찾는 AI", ["비슷한 이미지 검색"]],
+  "image-to-3d": ["🧊", "사진 한 장으로 3D 모델을 만드는 AI", ["3D 에셋·게임 소품 만들기"]],
+  "text-to-3d": ["🧊", "글로 설명하면 3D 모델을 만드는 AI", ["3D 에셋 만들기"]],
+  "robotics": ["🤖", "로봇이 보고 판단해서 움직이게 하는 AI", ["로봇 제어 연구"]],
+  "reinforcement-learning": ["🎮", "시행착오로 행동을 배우는 AI", ["게임·제어 연구"]],
+  "time-series-forecasting": ["📈", "시간에 따른 수치를 예측하는 AI", ["매출·수요·센서값 예측"]],
+  "tabular-classification": ["📊", "표 데이터를 분류하는 AI", ["엑셀형 데이터 분석"]],
+  "tabular-regression": ["📊", "표 데이터로 수치를 예측하는 AI", ["엑셀형 데이터 예측"]],
+};
+
+function guessTask(m) {
+  if (m.task) return m.task;
+  const t = new Set(m.tags);
+  if (t.has("text-to-image") || t.has("stable-diffusion") || t.has("comfyui") || t.has("diffusers")) return "text-to-image";
+  if (t.has("image-text-to-text") || t.has("vision-language")) return "image-text-to-text";
+  if (t.has("conversational") || t.has("text-generation") || m.gguf || t.has("llama.cpp")) return "text-generation";
+  if (t.has("tts")) return "text-to-speech";
+  if (t.has("sentence-transformers")) return "feature-extraction";
+  if (t.has("yolo") || t.has("ultralytics")) return "object-detection";
+  return "";
+}
+
+// 태그·이름으로 알아낸 특징 (쉬운 말)
+function traits(m) {
+  const t = new Set(m.tags.map((x) => x.toLowerCase()));
+  const name = m.id.toLowerCase();
+  const tokens = new Set(name.split(/[-_/.\s]+/));
+  const has = (...k) => k.some((x) => t.has(x) || tokens.has(x) || (x.length >= 5 && name.includes(x)));
+  const out = [];
+  if (has("coder", "code", "coding")) out.push("코딩에 특화");
+  if (has("reasoning", "thinking", "r1")) out.push("단계적으로 생각하는 추론 강화");
+  if (has("tool-calling", "tool-use", "function-calling", "agentic", "agent")) out.push("도구 사용·에이전트 작업 가능");
+  if (has("math")) out.push("수학 문제에 강함");
+  if (has("ocr")) out.push("이미지 속 글자 읽기(OCR)");
+  if (has("roleplay")) out.push("캐릭터 롤플레이용");
+  if (has("medical", "medicine", "clinical")) out.push("의료 분야용");
+  if (has("chemistry", "molecular-generation", "biology")) out.push("화학·생명과학 연구용");
+  if (has("cybersecurity", "security")) out.push("보안 분야용");
+  if (has("finance", "financial")) out.push("금융 분야용");
+  if (has("long-context")) out.push("아주 긴 문서도 한 번에 처리");
+  if (m.langs.includes("ko") || has("korean")) out.push("한국어 지원");
+  else if (has("multilingual")) out.push("여러 언어 지원");
+  if (has("uncensored", "abliterated", "heretic")) out.push("안전 필터를 없앤 버전(주의)");
+  if (has("on-device", "edge", "mobile") || (m.params && m.params < 2e9)) out.push("가벼워서 노트북·휴대폰에서도 실행");
+  if (m.gguf) out.push("Ollama·LM Studio로 PC에서 바로 실행");
+  else if (has("mlx", "apple-silicon")) out.push("Mac(Apple Silicon)용");
+  if (has("lora", "peft")) out.push("단독 사용 X · 기본 모델에 덧붙이는 추가 파일(LoRA)");
+  if (has("quantized", "4-bit", "8-bit", "fp8", "awq", "gptq", "nvfp4", "mxfp4", "int8") && !m.gguf) out.push("용량을 줄인 경량 버전");
+  if (/(^|[-_/])base($|[-_])/.test(name)) out.push("추가 학습용 기본 모델(대화용으로 바로 쓰기엔 부적합)");
+  if (m.active) out.push("MoE 구조라 크기에 비해 빠름");
+  return out;
+}
+
+function easyLine(m) {
+  const u = USE[guessTask(m)];
+  const head = u ? `${u[0]} ${u[1]}` : "🧪 특수 목적·연구용 모델";
+  const tr = traits(m).slice(0, 3);
+  return tr.length ? `${head} · ${tr.join(" · ")}` : head;
+}
+
+function easyBlock(m) {
+  const u = USE[guessTask(m)];
+  const tr = traits(m);
+  return `
+    <div class="easy">
+      <p class="easy-head">${esc(u ? `${u[0]} ${u[1]}` : "🧪 특수 목적·연구용 모델이에요. 모델 카드를 확인하세요.")}</p>
+      ${u ? `<p class="easy-sub">이런 데 써요</p><ul>${u[2].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${tr.length ? `<p class="easy-sub">특징</p><ul>${tr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    </div>`;
+}
+
 // 수집한 정보로 만드는 한 줄 한국어 소개
 function koSummary(m) {
   const who = m.author ? `${m.author}의 ` : "";
@@ -198,7 +311,7 @@ function card(m) {
       <button class="star ${favs.has(m.id) ? "on" : ""}" title="즐겨찾기">★</button>
     </div>
     <div class="badges">${badges(m)}</div>
-    <p class="desc">${esc(m.descKo || m.desc || koSummary(m))}</p>
+    <p class="desc">${esc(easyLine(m))}</p>
     <div class="stats"><span>⬇ ${fmtNum(m.dl)}</span><span>♥ ${fmtNum(m.likes)}</span><span>등록 ${esc(m.created)}</span></div>`;
   d.querySelector(".star").onclick = (e) => {
     e.stopPropagation();
@@ -219,12 +332,10 @@ async function openDetail(m) {
   body.innerHTML = `
     <h2>${esc(m.id)}</h2>
     <div class="badges">${badges(m)}</div>
-    <p class="ko">${esc(koSummary(m))}</p>
-    ${m.descKo ? `<p class="desc full">${esc(m.descKo)}</p>
-    <details class="orig"><summary>원문 보기 (자동 번역이라 어색할 수 있어요)</summary><p>${esc(m.desc)}</p></details>`
-      : m.desc ? `<p class="desc full">${esc(m.desc)}</p>
-    <p class="note"><a href="https://translate.google.com/?sl=auto&tl=ko&op=translate&text=${encodeURIComponent(m.desc)}" target="_blank" rel="noopener">한국어로 번역해서 보기</a></p>`
-      : `<p class="note">모델 카드에 설명이 없습니다.</p>`}
+    ${easyBlock(m)}
+    <p class="note">${esc(koSummary(m))}</p>
+    ${m.desc ? `<details class="orig"><summary>모델 카드 원래 설명 보기${m.descKo ? " (자동 번역)" : ""}</summary>
+      ${m.descKo ? `<p>${esc(m.descKo)}</p>` : ""}<p class="note">${esc(m.desc)}</p></details>` : ""}
     <div class="actions">
       <a class="btn" href="${HF}/${esc(m.id)}/tree/main" target="_blank" rel="noopener">파일 페이지에서 다운로드</a>
       <a class="btn sec" href="${HF}/${esc(m.id)}" target="_blank" rel="noopener">모델 카드 보기</a>

@@ -182,15 +182,20 @@ def param_count(m: dict) -> tuple[int | None, str]:
     total = st.get("total")
     if isinstance(total, (int, float)) and total > 0:
         return int(total), "st"
-    gg = m.get("gguf") or {}
-    total = gg.get("total") if isinstance(gg, dict) else None
-    if isinstance(total, (int, float)) and total > 0:
-        return int(total), "gguf"
+    from_name = None
     name = (m.get("id") or "").split("/")[-1]
     for num, unit in _NAME_PARAMS.findall(name.replace("_", "-")):
         v = float(num) * (1e9 if unit in "Bb" else 1e6)
         if 1e6 <= v <= 5e12:
-            return int(v), "name"
+            from_name = int(v)
+            break
+    gg = m.get("gguf") or {}
+    total = gg.get("total") if isinstance(gg, dict) else None
+    # 분할된 GGUF는 첫 조각 값만 오는 경우가 있어 이름의 크기와 크게 다르면 이름을 믿음
+    if isinstance(total, (int, float)) and total > 0 and not (from_name and total < from_name * 0.5):
+        return int(total), "gguf"
+    if from_name:
+        return from_name, "name"
     return None, ""
 
 
