@@ -62,7 +62,7 @@ function fillSelect(sel, entries, label) {
 
 const F = () => ({
   q: $("#q").value.trim().toLowerCase(), task: $("#task").value, lic: $("#lic").value, lib: $("#lib").value,
-  size: $("#size").value, sort: $("#sort").value, ungated: $("#ungated").checked, newOnly: $("#newOnly").checked,
+  size: $("#size").value, vram: $("#vram").value, sort: $("#sort").value, ungated: $("#ungated").checked, newOnly: $("#newOnly").checked,
   gguf: $("#ggufOnly").checked, fav: $("#favOnly").checked,
 });
 
@@ -78,6 +78,7 @@ function apply() {
     if (f.gguf && !m.gguf) return false;
     if (f.fav && !favs.has(m.id)) return false;
     if (f.newOnly && !(daysAgo(m.created) <= 7 || daysAgo(m.firstSeen) <= 1)) return false;
+    if (f.vram) { const h = hwInfo(m); if (!h || h.min > Number(f.vram)) return false; }
     if (f.size && !(m.params && m.params > lo && m.params <= hi)) return false;
     if (terms.length) {
       const hay = (m.id + " " + (m.desc || "") + " " + (m.descKo || "") + " " + m.task + " " + (TASK_KO[m.task] || "") + " " + m.lib + " " + m.license + " " + m.base + " " + m.tags.join(" ") + " " + m.langs.join(" ")).toLowerCase();
@@ -108,9 +109,72 @@ function badges(m) {
   if (m.task) b.push(`<span class="b">${esc(TASK_KO[m.task] || m.task)}</span>`);
   if (m.params) b.push(`<span class="b">${fmtParams(m.params)}</span>`);
   b.push(`<span class="b ${m.licClass}" title="${esc(m.license)}">${esc(LIC_KO[m.licClass])}</span>`);
+  const h = hwInfo(m);
+  if (h) b.push(`<span class="b hwb" title="최소 GPU 메모리 추정${h.min === h.quant && isLLM(m) ? " (4비트 양자화 기준)" : ""}">💻 GPU ${h.min}GB+</span>`);
   if (m.gated) b.push(`<span class="b gated">승인 필요</span>`);
   if (m.gguf) b.push(`<span class="b">GGUF</span>`);
   return b.join("");
+}
+
+
+// ---- 권장 하드웨어 추정 -------------------------------------------------
+// 가중치 용량 × 1.2 (+1GB 실행 여유)로 GPU 메모리를 추정합니다. 짧은 문맥 기준이며
+// 긴 문맥·큰 배치·이미지 해상도에 따라 더 필요할 수 있습니다.
+const GPU_TIERS = [
+  [4, "GPU 4GB급 (GTX 1650 등) · CPU로도 실행 가능"],
+  [8, "RTX 4060 / RTX 5060 (8GB)"],
+  [12, "RTX 3060 12GB / RTX 5070 (12GB)"],
+  [16, "RTX 4060 Ti 16GB / RTX 5070 Ti · 5080 (16GB)"],
+  [24, "RTX 3090 / RTX 4090 (24GB)"],
+  [32, "RTX 5090 (32GB)"],
+  [48, "RTX 6000 Ada (48GB) 또는 24GB GPU 2장"],
+  [80, "A100 / H100 (80GB)"],
+  [96, "RTX PRO 6000 (96GB)"],
+];
+const ceilNice = (gb) => gb <= 1 ? 1 : gb <= 10 ? Math.ceil(gb) : Math.ceil(gb / 2) * 2;
+const gpuFor = (gb) => {
+  for (const [cap, name] of GPU_TIERS) if (gb <= cap) return name;
+  const n = Math.ceil(gb / 80);
+  return `H100 80GB × ${n}장 이상 (데이터센터급)`;
+};
+const isLLM = (m) => LLM_TASKS.has(m.task) || m.gguf;
+
+function hwInfo(m) {
+  if (!m.params) return null;
+  const orig = (m.wbytes || m.params * 2) / 1e9;          // 원본(BF16 등) 가중치 GB
+  const q4 = (m.params * 0.57) / 1e9;                       // 4비트 양자화(Q4_K_M급)
+  const need = (w) => ceilNice(w * 1.2 + 1);
+  const full = need(orig), quant = need(q4);
+  const min = m.gguf || (isLLM(m) && m.params > 3e9) ? quant : full; // 카드에 표시할 최소 GPU 메모리
+  return {
+    orig, q4, full, quant, min,
+    ram: Math.max(16, ceilNice(Math.max(orig, 8) * 1.2)),  // 모델을 불러오는 데 필요한 시스템 RAM
+    cpuRam: ceilNice(q4 * 1.2 + 2),                          // GPU 없이 CPU로 돌릴 때(GGUF 4비트)
+    est: m.pSrc === "name",
+  };
+}
+
+function hwBlock(m) {
+  const h = hwInfo(m);
+  if (!h) return `<p class="note">파라미터 정보가 없어 사양을 추정할 수 없습니다. 모델 카드의 권장 사양을 확인하세요.</p>`;
+  const rows = [
+    ["원본 그대로 (GPU)", `GPU 메모리 ${h.full}GB 이상`, gpuFor(h.full)],
+    ["4비트 양자화 (GPU)", `GPU 메모리 ${h.quant}GB 이상`, gpuFor(h.quant)],
+    ["GPU 없이 CPU만", `시스템 RAM ${h.cpuRam}GB 이상`, m.params > 15e9 ? "매우 느림 (MoE는 비교적 빠름)" : "느리지만 가능"],
+  ];
+  if (!isLLM(m)) rows.splice(1, 2); // 양자화·CPU 실행은 주로 LLM에 해당
+  return `
+    <table class="hw">
+      <tr><th>실행 방식</th><th>필요 메모리</th><th>추천 GPU 예시</th></tr>
+      ${rows.map((r) => `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td>${esc(r[2])}</td></tr>`).join("")}
+    </table>
+    <p class="note">
+      원본 가중치 약 ${h.orig.toFixed(1)}GB${isLLM(m) ? ` · 4비트 약 ${h.q4.toFixed(1)}GB` : ""} · 권장 시스템 RAM ${h.ram}GB 이상 ·
+      Mac(Apple Silicon)은 통합 메모리 ${Math.max(h.min + 8, 16)}GB 이상.
+      ${m.active ? `활성 파라미터가 ${fmtParams(m.active)}인 MoE 모델이라 메모리는 전체 크기만큼 필요하지만 속도는 빠른 편입니다.` : ""}
+      ${h.est ? "파라미터 수를 모델 이름에서 추정했습니다." : ""}
+      짧은 대화 기준 추정치이며, 긴 문맥이나 고해상도 생성은 더 많이 필요합니다.
+    </p>`;
 }
 
 // 수집한 정보로 만드는 한 줄 한국어 소개
@@ -176,6 +240,8 @@ async function openDetail(m) {
       <dt>언어</dt><dd>${esc(m.langs.join(", ") || "-")}</dd>
       <dt>태그</dt><dd>${esc(m.tags.join(", ") || "-")}</dd>
     </dl>
+    <h3>권장 하드웨어 사양 (추정)</h3>
+    ${hwBlock(m)}
     <h3>명령어로 다운로드</h3>
     ${cmdRow(`hf download ${m.id} --local-dir ./${m.id.split("/").pop()}`)}
     ${m.gguf ? cmdRow(`ollama run hf.co/${m.id}`) : ""}
@@ -206,7 +272,7 @@ $("#more").onclick = more;
 
 let timer;
 $("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(apply, 150); });
-for (const id of ["task", "lic", "lib", "size", "sort", "ungated", "newOnly", "ggufOnly", "favOnly"]) $("#" + id).addEventListener("change", apply);
+for (const id of ["task", "lic", "lib", "size", "vram", "sort", "ungated", "newOnly", "ggufOnly", "favOnly"]) $("#" + id).addEventListener("change", apply);
 
 const PRESETS = {
   new: { sort: "firstSeen", newOnly: true },
@@ -219,13 +285,13 @@ const PRESETS = {
 $("#quick").addEventListener("click", (e) => {
   const p = e.target.dataset.preset;
   if (!p) return;
-  setState({ q: "", task: "", lic: "", lib: "", size: "", sort: "trend", ungated: true, newOnly: false, gguf: false, fav: false, ...PRESETS[p] });
+  setState({ q: "", task: "", lic: "", lib: "", size: "", vram: "", sort: "trend", ungated: true, newOnly: false, gguf: false, fav: false, ...PRESETS[p] });
   apply();
 });
 
 function setState(s) {
   const set = (id, v) => { const el = $("#" + id); if (el.type === "checkbox") el.checked = !!v; else if ([...(el.options || [])].some((o) => o.value === v) || el.tagName === "INPUT") el.value = v; };
-  set("q", s.q || ""); set("task", s.task || ""); set("lic", s.lic || ""); set("lib", s.lib || ""); set("size", s.size || "");
+  set("q", s.q || ""); set("task", s.task || ""); set("lic", s.lic || ""); set("lib", s.lib || ""); set("size", s.size || ""); set("vram", s.vram || "");
   set("sort", s.sort || "trend"); set("ungated", s.ungated); set("newOnly", s.newOnly); set("ggufOnly", s.gguf); set("favOnly", s.fav);
 }
 function writeHash() {
@@ -237,7 +303,7 @@ function writeHash() {
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   if (![...p.keys()].length) return;
-  setState({ q: p.get("q"), task: p.get("task"), lic: p.get("lic"), lib: p.get("lib"), size: p.get("size"), sort: p.get("sort"),
+  setState({ q: p.get("q"), task: p.get("task"), lic: p.get("lic"), lib: p.get("lib"), size: p.get("size"), vram: p.get("vram"), sort: p.get("sort"),
     ungated: !p.get("gatedOk"), newOnly: !!p.get("newOnly"), gguf: !!p.get("gguf"), fav: !!p.get("fav") });
 }
 

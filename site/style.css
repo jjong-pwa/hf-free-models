@@ -62,3 +62,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .orig { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
 .orig summary { cursor: pointer; }
 .orig p { margin: 6px 0 0; line-height: 1.5; }
+.b.hwb { color: var(--accent-ink); }
+.hw { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.hw th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px; }
+.hw td { border-top: 1px solid var(--line); padding: 6px 4px; }

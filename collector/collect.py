@@ -54,6 +54,7 @@ EXPAND = [
     "lastModified",
     "trendingScore",
     "safetensors",
+    "gguf",  # API가 거부하면 자동으로 빠짐 (목록 맨 끝에 둘 것)
 ]
 
 # 라이선스 분류 -------------------------------------------------------------
@@ -166,12 +167,48 @@ def tag_value(tags: list[str], prefix: str) -> list[str]:
     return [t.split(":", 1)[1] for t in tags if t.startswith(prefix + ":")]
 
 
-def param_count(m: dict) -> int | None:
+DTYPE_BYTES = {
+    "F64": 8, "I64": 8, "U64": 8, "F32": 4, "I32": 4, "U32": 4, "BF16": 2, "F16": 2,
+    "I16": 2, "U16": 2, "F8_E4M3": 1, "F8_E5M2": 1, "F8_E8M0": 1, "I8": 1, "U8": 1,
+    "BOOL": 1, "F4": 0.5, "I4": 0.5, "U4": 0.5, "NF4": 0.5,
+}
+_NAME_PARAMS = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*([BbMm])(?![A-Za-z0-9])")
+_NAME_ACTIVE = re.compile(r"[-_]A(\d+(?:\.\d+)?)B(?![A-Za-z0-9])")
+
+
+def param_count(m: dict) -> tuple[int | None, str]:
+    """(파라미터 수, 출처) — safetensors > gguf > 모델 이름 순으로 추정."""
     st = m.get("safetensors") or {}
     total = st.get("total")
     if isinstance(total, (int, float)) and total > 0:
-        return int(total)
-    return None
+        return int(total), "st"
+    gg = m.get("gguf") or {}
+    total = gg.get("total") if isinstance(gg, dict) else None
+    if isinstance(total, (int, float)) and total > 0:
+        return int(total), "gguf"
+    name = (m.get("id") or "").split("/")[-1]
+    for num, unit in _NAME_PARAMS.findall(name.replace("_", "-")):
+        v = float(num) * (1e9 if unit in "Bb" else 1e6)
+        if 1e6 <= v <= 5e12:
+            return int(v), "name"
+    return None, ""
+
+
+def weight_bytes(m: dict) -> int | None:
+    """safetensors 자료형별 파라미터 수로 계산한 원본 가중치 용량(바이트)."""
+    params = (m.get("safetensors") or {}).get("parameters") or {}
+    if not isinstance(params, dict) or not params:
+        return None
+    total = 0.0
+    for dtype, n in params.items():
+        total += DTYPE_BYTES.get(str(dtype).upper(), 2) * (n or 0)
+    return int(total) or None
+
+
+def active_params(m: dict) -> int | None:
+    """MoE 모델 이름의 'A3B' 같은 활성 파라미터 표기."""
+    hit = _NAME_ACTIVE.search((m.get("id") or "").split("/")[-1])
+    return int(float(hit.group(1)) * 1e9) if hit else None
 
 
 SKIP_TAG_PREFIXES = ("license:", "region:", "arxiv:", "base_model:", "dataset:", "endpoints_compatible", "autotrain_compatible", "text-generation-inference", "deploy:")
@@ -186,6 +223,7 @@ def slim(m: dict, today: str, first_seen: dict[str, str]) -> dict:
     keywords = [t for t in tags if not t.startswith(SKIP_TAG_PREFIXES) and t not in langs][:15]
     mid = m.get("id") or m.get("modelId")
     gated = m.get("gated")
+    params, psrc = param_count(m)
     return {
         "id": mid,
         "author": m.get("author") or (mid.split("/")[0] if "/" in mid else ""),
@@ -197,7 +235,10 @@ def slim(m: dict, today: str, first_seen: dict[str, str]) -> dict:
         "dl": int(m.get("downloads") or 0),
         "likes": int(m.get("likes") or 0),
         "trend": int(m.get("trendingScore") or 0),
-        "params": param_count(m),
+        "params": params,
+        "pSrc": psrc,
+        "wbytes": weight_bytes(m),
+        "active": active_params(m),
         "created": (m.get("createdAt") or "")[:10],
         "modified": (m.get("lastModified") or "")[:10],
         "langs": langs[:8],
