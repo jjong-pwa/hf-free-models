@@ -38,6 +38,22 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}   # 선택 사항
         run: python collector/collect.py
 
+      - name: 번역 모델 캐시
+        if: github.event_name != 'push'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-nllb-200-distilled-600M
+
+      - name: 모델 설명 한국어 번역
+        if: github.event_name != 'push'
+        continue-on-error: true   # 번역이 실패해도 영어 설명으로 사이트는 갱신
+        timeout-minutes: 120
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet transformers sentencepiece
+          python collector/translate.py --max-minutes 90
+
       - name: 수집 데이터 저장소에 기록
         if: github.event_name != 'push'
         run: |
