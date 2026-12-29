@@ -70,7 +70,7 @@ def ask(url: str, r: dict, readme: str) -> dict | None:
         except (ValueError, KeyError, IndexError, TypeError):
             continue
         if good(o):
-            return {"ko": o["ko"].strip(), "ex": o["ex"].strip()}
+            return {"ko": re.sub(r"^이 프로젝트는\s+", "", o["ko"].strip()), "ex": o["ex"].strip()}
     return None
 
 
