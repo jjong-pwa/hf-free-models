@@ -1,0 +1,28 @@
+name: 설명 만들기 시험
+on:
+  push:
+    branches: [claude/korean-examples]
+    paths: [".github/workflows/backfill.yml"]
+permissions:
+  contents: read
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "unsloth/gemma-4-12b-it-GGUF:Q4_K_M"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: 모델 서버
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release download -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.tar.gz' -p '*bin-ubuntu-x64.zip' -D /tmp/l || true
+          ls -la /tmp/l; cd /tmp/l; for f in *.tar.gz; do tar xzf $f; done 2>/dev/null || unzip -q *.zip
+          B=$(find /tmp/l -name llama-server -type f | head -1)
+          nohup $B -hf ${{ matrix.model }} --no-mmproj --port 8080 --parallel 4 -c 8192 --reasoning-budget 0 > /tmp/server.log 2>&1 &
+          for i in $(seq 120); do curl -sf localhost:8080/health && break; sleep 5; done; tail -5 /tmp/server.log; nproc
+      - run: python3 collector_github/explain.py --shard 0/140 --out /tmp/out.json --max-minutes 25
+      - if: always()
+        run: python3 -c "import json;[print(k,'\n ',v['ko'],'\n  >',v['ex']) for k,v in json.load(open('/tmp/out.json')).items()]"; grep -E "eval time|error" /tmp/server.log | tail -8
