@@ -1,23 +1,44 @@
-name: 설명 만들기 시험
+name: 설명 한 번에 만들기 (임시)
 on:
   push:
     branches: [claude/korean-examples]
     paths: [".github/workflows/backfill.yml"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   gen:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        model: ["unsloth/gemma-4-E4B-it-GGUF:Q4_K_M", "unsloth/gemma-4-12b-it-GGUF:Q4_K_M"]
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v4
-      - name: 모델 서버
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: bash collector_github/start_model.sh "${{ matrix.model }}"
-      - run: python3 collector_github/explain.py --shard 0/140 --out /tmp/out.json --max-minutes 25
-      - if: always()
-        run: python3 -c "import json;[print(k,'\n ',v['ko'],'\n  >',v['ex']) for k,v in json.load(open('/tmp/out.json')).items()]"; grep -E "eval time|error" /tmp/llama-server.log | tail -8
+      - run: bash collector_github/start_model.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python3 collector_github/explain.py --shard ${{ matrix.i }}/18 --out part-${{ matrix.i }}.json --max-minutes 55
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.i }}
+          path: part-${{ matrix.i }}.json
+  merge:
+    needs: gen
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/korean-examples
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/parts
+          merge-multiple: true
+      - run: |
+          python3 collector_github/explain.py --apply-only --merge /tmp/parts/*.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/github/data
+          git commit -m "프로젝트 한국어 설명과 예시 추가"
+          git push

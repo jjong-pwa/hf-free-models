@@ -62,11 +62,17 @@ jobs:
           pip install --quiet transformers sentencepiece
           python collector/translate.py --max-minutes 90
 
-      - name: 깃허브 프로젝트 설명 한국어 번역
+      # 허깅페이스 번역이 시간을 넘겨도 영향을 받지 않도록 별도 단계로 실행
+      - name: 깃허브 프로젝트 한국어 설명·예시 만들기
         if: github.event_name != 'push'
-        continue-on-error: true
-        timeout-minutes: 80
-        run: python collector/translate.py --data site/github/data --file repos.json --key repos --max-minutes 60
+        continue-on-error: true   # 실패하면 기존 설명만 보여 줌
+        timeout-minutes: 90
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python collector_github/explain.py --apply-only
+          bash collector_github/start_model.sh
+          python collector_github/explain.py --max-minutes 60
 
       - name: 수집 데이터 저장소에 기록
         if: github.event_name != 'push'
