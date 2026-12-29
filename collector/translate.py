@@ -40,12 +40,14 @@ def main() -> int:
     ap.add_argument("--data", type=Path, default=DATA)
     ap.add_argument("--max-minutes", type=float, default=90, help="이 시간이 지나면 멈추고 남은 건 다음 날 번역")
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--file", default="models.json", help="번역할 데이터 파일")
+    ap.add_argument("--key", default="models", help="파일 안의 목록 이름")
     a = ap.parse_args()
 
-    models_path = a.data / "models.json"
+    models_path = a.data / a.file
     cache_path = a.data / "translations.json"
     doc = json.loads(models_path.read_text(encoding="utf-8"))
-    models = doc["models"]
+    models = doc[a.key]
     cache: dict[str, str] = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
 
     # 번역할 문장 모으기 (문장 단위가 번역 품질이 좋음)

@@ -41,6 +41,8 @@ def main():
     if a.collect or not collected_today():
         print("모델 정보를 수집합니다 (1~3분 소요)...")
         subprocess.run([sys.executable, str(ROOT / "collector" / "collect.py")], check=False)
+        print("깃허브 AI 프로젝트를 수집합니다 (5~10분 소요)...")
+        subprocess.run([sys.executable, str(ROOT / "collector_github" / "collect.py")], check=False)
     if a.no_serve:
         return
 

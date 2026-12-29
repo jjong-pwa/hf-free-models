@@ -11,6 +11,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .top { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; padding: 24px 24px 8px; max-width: 1280px; margin: auto; }
 h1 { margin: 0; font-size: 26px; }
 .sub { margin: 4px 0 0; color: var(--muted); }
+.sub a { color: var(--accent-ink); }
 .meta { color: var(--muted); font-size: 13px; text-align: right; }
 .controls, main, .tabs, footer { max-width: 1280px; margin: auto; padding: 0 24px; }
 #q { width: 100%; padding: 12px 14px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); margin-top: 12px; }
