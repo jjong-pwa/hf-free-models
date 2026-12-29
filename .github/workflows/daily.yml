@@ -6,7 +6,7 @@ on:
   workflow_dispatch:        # Actions 탭에서 수동 실행 가능
   push:
     branches: [main]
-    paths: ["site/**", "!site/data/**"]
+    paths: ["site/**", "!site/data/**", "!site/github/data/**"]
 
 permissions:
   contents: write
@@ -38,6 +38,14 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}   # 선택 사항
         run: python collector/collect.py
 
+      - name: 깃허브 AI 프로젝트 수집
+        if: github.event_name != 'push'
+        continue-on-error: true   # 실패해도 모델 사이트는 그대로 갱신
+        timeout-minutes: 40
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # 자동으로 주어지는 토큰 (검색 한도 확대)
+        run: python collector_github/collect.py
+
       - name: 번역 모델 캐시
         if: github.event_name != 'push'
         uses: actions/cache@v4
@@ -54,12 +62,18 @@ jobs:
           pip install --quiet transformers sentencepiece
           python collector/translate.py --max-minutes 90
 
+      - name: 깃허브 프로젝트 설명 한국어 번역
+        if: github.event_name != 'push'
+        continue-on-error: true
+        timeout-minutes: 80
+        run: python collector/translate.py --data site/github/data --file repos.json --key repos --max-minutes 60
+
       - name: 수집 데이터 저장소에 기록
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data
+          git add site/data site/github/data
           git diff --cached --quiet || git commit -m "데이터 갱신: $(date -u +%F)"
           git push
 
