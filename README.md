@@ -37,6 +37,7 @@ python collector/collect.py --per-sort 300   # 빠르게 적게 수집
 깃허브에 공개된 무료 AI 프로젝트를 같은 작업에서 매일 모아 `https://<내아이디>.github.io/<저장소이름>/github/` 에 보여 줍니다.
 - 분야·설치 방법·라이선스로 고르고, 설치 명령을 복사하거나 데모·Colab·Codespaces 로 바로 써보기
 - 써볼 것 / 사용 중 / 제외와 메모로 관리 (브라우저에 저장, 백업 복사 가능)
+- 모든 프로젝트에 쉬운 한국어 설명과 "이럴 때" 예시 한 줄. 매일 새 프로젝트 것만 공개 AI 모델(Gemma 4 E4B, llama.cpp)로 깃허브 Actions 안에서 무료로 만듦
 - 라이선스가 없는 저장소는 제외. 자체 조건이거나 비상업용이면 기본 화면에서 숨김
 - 라이선스·API 키·설치 명령은 자동 분류한 참고 정보이니 설치 전에 저장소를 확인하세요.
 
@@ -44,7 +45,7 @@ python collector/collect.py --per-sort 300   # 빠르게 적게 수집
 ```
 collector/collect.py          수집기 (파이썬 표준 라이브러리만 사용)
 site/                         정적 사이트 (index.html, app.js, style.css)
-collector_github/             깃허브 프로젝트 수집·분류
+collector_github/             깃허브 프로젝트 수집·분류·한국어 설명 생성
 site/github/                  깃허브 프로젝트 사이트와 데이터
 site/data/                    수집 결과: models.json, first_seen.json, history/날짜.json (최근 90일 신규 기록)
 run_local.py                  PC 실행용 (수집 + 로컬 서버)

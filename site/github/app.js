@@ -27,6 +27,15 @@ const how = (c) => HOW.find((h) => h[1].test(c)) || ["etc", null, ""];
 const num = (n) => n >= 1e4 ? (n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + "만" : n.toLocaleString("ko-KR");
 const days = (d) => Math.max(0, Math.floor((Date.now() - new Date(d + "T00:00:00+09:00")) / 864e5));
 const ago = (d) => { const n = days(d); return n < 1 ? "오늘" : n < 31 ? `${n}일 전` : n < 365 ? `${Math.floor(n / 30)}개월 전` : `${Math.floor(n / 365)}년 전`; };
+// 아직 설명을 만들지 못한 새 프로젝트에 보여 줄 분야별 예시
+const EX = {
+  agent: "반복되는 일을 AI에게 맡겨 자동으로 처리할 때 씁니다.", code: "코드를 짜거나 고칠 때 AI의 도움을 받을 수 있습니다.",
+  mcp: "Claude 같은 AI가 다른 프로그램이나 자료를 직접 다루게 할 때 씁니다.", rag: "내 문서에서 필요한 내용을 찾아 답을 얻을 때 씁니다.",
+  image: "그림이나 영상을 만들고 편집할 때 씁니다.", voice: "글을 음성으로 읽거나 말소리를 글자로 바꿀 때 씁니다.",
+  run: "AI 모델을 내 컴퓨터나 서버에서 직접 돌릴 때 씁니다.", chat: "AI와 대화하는 화면을 직접 갖추고 싶을 때 씁니다.",
+  train: "AI 모델을 내 데이터에 맞게 학습시키거나 평가할 때 씁니다.", learn: "AI를 공부할 자료를 찾을 때 봅니다.",
+};
+const example = (r) => r.ex ? ["이럴 때", r.ex] : EX[r.cat] ? ["이 분야는 보통", EX[r.cat]] : null;
 const text = (r) => r.descKo || r.desc || "설명이 없는 프로젝트입니다.";
 
 // ---- 내 관리 목록: { 저장소: {s: 상태, memo, at, r: 저장 당시 정보} }
@@ -63,7 +72,7 @@ function passes(r, skipCat) {
   // 전체 보기에서는 바로 쓸 수 있는 도구만. 공부 자료는 분야를 고르거나 검색하면 나옴
   if (!skipCat && !cat && !own && !terms.length && r.cat === "learn") return false;
   if (terms.length) {
-    const hay = [r.id, r.desc, r.descKo, CAT[r.cat], r.lang, mine[r.id]?.memo, ...r.topics].join(" ").toLowerCase();
+    const hay = [r.id, r.desc, r.descKo, r.ex, CAT[r.cat], r.lang, mine[r.id]?.memo, ...r.topics].join(" ").toLowerCase();
     if (!terms.every((t) => hay.includes(t))) return false;
   }
   return true;
@@ -89,7 +98,7 @@ function row(r) {
   const tags = [`<b>${esc(CAT[r.cat])}</b>`, r.links.space || r.links.colab ? "브라우저에서 바로" : "", ...h, r.local ? "로컬 모델 가능" : "",
     r.key && !r.local ? `<span class="w">API 키 필요할 수 있음</span>` : "", ["check", "nc"].includes(r.licClass) ? `<span class="w">${LIC[r.licClass]}</span>` : ""].filter(Boolean);
   return `<li class="r" data-id="${esc(r.id)}"><div class="m"><button class="open">${esc(name)}<span>${esc(owner)}</span></button>
-    <p class="d">${esc(text(r))}</p><p class="t">${tags.join(" · ")}${m?.memo ? ` · 메모: ${esc(m.memo.slice(0, 60))}` : ""}</p></div>
+    <p class="d">${esc(text(r))}</p>${r.ex ? `<p class="x"><b>이럴 때</b> ${esc(r.ex)}</p>` : ""}<p class="t">${tags.join(" · ")}${m?.memo ? ` · 메모: ${esc(m.memo.slice(0, 60))}` : ""}</p></div>
     <div class="n"><b>★ ${num(r.stars)}</b>${r.gain >= 1 ? `하루 +${num(Math.round(r.gain))}` : ""}</div>
     <button class="btn line pick ${m?.s ? "on" : ""}">${m?.s ? ST[m.s] : "써볼 것에 담기"}</button></li>`;
 }
@@ -117,7 +126,8 @@ function detail(r) {
   const web = [safe(r.links.space) && [r.links.space, "온라인 데모 열기"], safe(r.links.colab) && [r.links.colab, "Colab에서 실행"],
     [`https://codespaces.new/${r.id}`, "Codespaces에서 열기"]].filter(Boolean);
   $("#body").innerHTML = `<h2 id="dTitle">${esc(r.id.split("/")[1])}</h2><p class="sub">${esc(r.id)}</p>
-    <p>${esc(text(r))}</p>${r.descKo && r.descKo !== r.desc ? `<p class="en" lang="en">${esc(r.desc)}</p>` : ""}
+    <p>${esc(text(r))}</p>${example(r) ? `<p class="x"><b>${example(r)[0]}</b> ${esc(example(r)[1])}</p>` : ""}
+    ${r.descKo && r.desc && r.descKo !== r.desc ? `<details class="en"><summary>원문 보기</summary><p>${esc(r.desc)}</p></details>` : ""}
     <div class="acts"><a class="btn" href="${gh}" target="_blank" rel="noopener">깃허브에서 보기</a>
       ${safe(r.home) ? `<a class="btn line" href="${esc(r.home)}" target="_blank" rel="noopener">홈페이지</a>` : ""}</div>
     <h3>내 컴퓨터에서 바로 쓰기</h3>

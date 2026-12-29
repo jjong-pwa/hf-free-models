@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "collector_github"))
 import collect  # noqa: E402
+import explain  # noqa: E402
 from classify import category, commands, license_class, license_from_text  # noqa: E402
 
 
@@ -65,6 +66,37 @@ class Daily(unittest.TestCase):
             with mock.patch.object(collect, "search", boom), mock.patch.object(sys, "argv", ["x", "--quick", "--data", t]):
                 self.assertEqual(collect.main(), 1)
             self.assertFalse((Path(t) / "repos.json").exists())
+
+
+class Explain(unittest.TestCase):
+    GOOD = {"ko": "말소리를 글자로 바꿔 주는 도구입니다.", "ex": "회의 녹음을 회의록으로 만들 때 씁니다."}
+
+    def test_good(self):
+        self.assertTrue(explain.good(self.GOOD))
+        for bad in ({}, None, {**self.GOOD, "ko": "This is an English sentence only."}, {**self.GOOD, "ko": "소리를 文字로 바꿔 주는 도구입니다."},
+                    {**self.GOOD, "ex": "회의 녹음을 회의록으로 만들 때"}, {**self.GOOD, "ex": "https://x.y 에서 볼 수 있습니다."}):
+            self.assertFalse(explain.good(bad), bad)
+
+    def test_daily(self):
+        """새것과 원문이 바뀐 것만 만들고, 실패하면 이전 설명을 남김"""
+        repos = [{"id": f"a/{n}", "desc": n, "topics": []} for n in ("same", "changed", "new", "bad")]
+        with tempfile.TemporaryDirectory() as t:
+            d, asked = Path(t), []
+            (d / "repos.json").write_text(json.dumps({"meta": {}, "repos": repos}))
+            (d / "explain.json").write_text(json.dumps({
+                "a/same": {"h": explain.key(repos[0]), "ko": "가", "ex": "나"}, "a/changed": {"h": "x", "ko": "옛", "ex": "옛"},
+                "a/gone": {"h": "x", "ko": "가", "ex": "나"}}))
+
+            def ask(url, r, readme):
+                asked.append(r["id"])
+                return self.GOOD if r["id"] == "a/new" else None
+            with mock.patch.object(explain, "ask", ask), mock.patch.object(explain, "fetch_readme", lambda *a: ""), \
+                 mock.patch.object(sys, "argv", ["x", "--data", t]):
+                self.assertEqual(explain.main(), 0)
+            by = {r["id"]: r for r in json.loads((d / "repos.json").read_text())["repos"]}
+            self.assertEqual(sorted(asked), ["a/bad", "a/changed", "a/new"])
+            self.assertEqual([by[k]["descKo"] for k in ("a/same", "a/changed", "a/new", "a/bad")], ["가", "옛", self.GOOD["ko"], ""])
+            self.assertNotIn("a/gone", json.loads((d / "explain.json").read_text()))
 
 
 if __name__ == "__main__":
